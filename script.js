@@ -1,336 +1,453 @@
-// CAMPUS LOST & FOUND APPLICATION
+// CampusFind - script.js
 
-// Get HTML elements
-const reportForm = document.getElementById("reportForm");
-const itemsContainer = document.getElementById("itemsContainer");
+const STORAGE_KEY = "campusFindItems";
+const NOTIFICATION_KEY = "campusFindNotifications";
 
-const searchInput = document.getElementById("searchInput");
-const typeFilter = document.getElementById("typeFilter");
-const categoryFilter = document.getElementById("categoryFilter");
-
-const emptyMessage = document.getElementById("emptyMessage");
-
-// Sample items for first-time visitors
-const sampleItems = [
+let items = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [
     {
         id: 1,
-        name: "Black Backpack",
-        type: "Found",
-        category: "Bags",
+        name: "Black Wallet",
+        type: "Lost",
+        category: "Accessories",
+        description: "A black wallet with cards inside.",
         location: "College Library",
-        date: "2026-12-01",
-        description: "A black backpack found near the library.",
-        image: "",
-        returned: false
+        date: "2026-12-03",
+        contact: "student@college.edu",
+        owner: "demo",
+        status: "Lost",
+        image: ""
     },
     {
         id: 2,
-        name: "Student ID Card",
-        type: "Lost",
-        category: "ID Cards",
-        location: "Main Block",
-        date: "2026-12-01",
-        description: "A student ID card reported missing.",
-        image: "",
-        returned: false
-    },
-    {
-        id: 3,
         name: "Blue Water Bottle",
         type: "Found",
         category: "Other",
-        location: "Canteen",
-        date: "2026-11-30",
-        description: "A blue water bottle found in the canteen.",
-        image: "",
-        returned: false
+        description: "Blue bottle found near the canteen.",
+        location: "College Canteen",
+        date: "2026-12-04",
+        contact: "finder@college.edu",
+        owner: "demo",
+        status: "Found",
+        image: ""
     }
 ];
 
-// Load saved items from Local Storage
-let items = JSON.parse(localStorage.getItem("campusItems")) || sampleItems;
+let notifications = JSON.parse(localStorage.getItem(NOTIFICATION_KEY)) || [];
 
-// Save items
-function saveItems() {
-    localStorage.setItem("campusItems", JSON.stringify(items));
+function saveData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notifications));
 }
 
-// Escape user-entered text before displaying it
 function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, function(char) {
-        return {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#39;"
-        }[char];
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+function getCurrentUser() {
+    let user = localStorage.getItem("campusFindUser");
+
+    if (!user) {
+        user = "student-" + Date.now();
+        localStorage.setItem("campusFindUser", user);
+    }
+
+    return user;
+}
+
+const currentUser = getCurrentUser();
+
+// Navigation
+function showPage(pageName) {
+    document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
+    });
+
+    const selectedPage = document.getElementById(pageName);
+
+    if (selectedPage) {
+        selectedPage.classList.add("active");
+    }
+
+    document.querySelectorAll("[data-page]").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.page === pageName
+        );
+    });
+
+    const titles = {
+        dashboard: "Dashboard",
+        lost: "Lost Items",
+        found: "Found Items",
+        myreports: "My Reports",
+        notifications: "Notifications"
+    };
+
+    document.getElementById("pageTitle").textContent =
+        titles[pageName] || "CampusFind";
+
+    renderAll();
+}
+
+// Open and close modal
+function openModal(modalId) {
+    document.querySelectorAll(".modal").forEach(modal => {
+        modal.classList.remove("show");
+    });
+
+    document.getElementById(modalId)?.classList.add("show");
+}
+
+function closeModals() {
+    document.querySelectorAll(".modal").forEach(modal => {
+        modal.classList.remove("show");
     });
 }
 
-// Display all items
-function displayItems() {
+// Item cards
+function createItemCard(item) {
+    const imageHTML = item.image
+        ? `<img src="${item.image}" alt="${escapeHTML(item.name)}">`
+        : `<div class="item-placeholder">📦</div>`;
 
-    itemsContainer.innerHTML = "";
+    return `
+        <div class="item-card">
+            ${imageHTML}
 
-    const searchValue = searchInput.value.toLowerCase();
-    const selectedType = typeFilter.value;
-    const selectedCategory = categoryFilter.value;
-
-    const filteredItems = items.filter(function(item) {
-
-        const matchesSearch =
-            item.name.toLowerCase().includes(searchValue);
-
-        const matchesType =
-            selectedType === "All" || item.type === selectedType;
-
-        const matchesCategory =
-            selectedCategory === "All" ||
-            item.category === selectedCategory;
-
-        return matchesSearch && matchesType && matchesCategory;
-    });
-
-    // Show empty message if no items match
-    emptyMessage.style.display =
-        filteredItems.length === 0 ? "block" : "none";
-
-    // Create item cards
-    filteredItems.forEach(function(item) {
-
-        const card = document.createElement("div");
-        card.className = "item-card";
-
-        const imageURL = item.image &&
-            /^https?:\/\//i.test(item.image)
-            ? escapeHTML(item.image)
-            : "https://placehold.co/600x400/ece8ff/6558d3?text=No+Image";
-
-        const statusText = item.returned
-            ? "Returned"
-            : item.type;
-
-        card.innerHTML = `
-            <img
-                src="${imageURL}"
-                class="item-image"
-                alt="${escapeHTML(item.name)}"
-                onerror="this.src='https://placehold.co/600x400/ece8ff/6558d3?text=No+Image'"
-            >
-
-            <div class="item-content">
-
-                <span class="status ${statusText}">
-                    ${statusText}
-                </span>
+            <div class="item-card-content">
+                <span class="item-status">${escapeHTML(item.status)}</span>
 
                 <h3>${escapeHTML(item.name)}</h3>
 
-                <p><strong>Category:</strong>
-                    ${escapeHTML(item.category)}
-                </p>
-
-                <p><strong>Location:</strong>
-                    ${escapeHTML(item.location)}
-                </p>
-
-                <p><strong>Date:</strong>
-                    ${escapeHTML(item.date)}
-                </p>
-
                 <p>${escapeHTML(item.description)}</p>
 
-                <div class="item-actions">
+                <p>📍 ${escapeHTML(item.location)}</p>
+                <p>📅 ${escapeHTML(item.date)}</p>
 
-                    ${!item.returned ? `
-                        <button
-                            class="return-btn"
-                            data-action="return"
-                            data-id="${item.id}">
-                            Mark Returned
-                        </button>
-                    ` : ""}
+                <button class="secondary-btn"
+                    data-action="details"
+                    data-id="${item.id}">
+                    View Details
+                </button>
 
-                    <button
-                        class="return-btn"
-                        data-action="edit"
+                ${item.type === "Found" && item.status !== "Returned"
+                    ? `<button class="primary-btn"
+                        data-action="claim"
                         data-id="${item.id}">
-                        Edit
-                    </button>
+                        Claim Item
+                    </button>`
+                    : ""}
 
-                    <button
-                        class="delete-btn"
+                ${item.type === "Lost" && item.status === "Lost"
+                    ? `<button class="primary-btn"
+                        data-action="found"
+                        data-id="${item.id}">
+                        I Found This
+                    </button>`
+                    : ""}
+
+                ${item.owner === currentUser
+                    ? `<button class="delete-btn"
                         data-action="delete"
                         data-id="${item.id}">
-                        Delete
-                    </button>
-
-                </div>
-
+                        Delete Report
+                    </button>`
+                    : ""}
             </div>
-        `;
+        </div>
+    `;
+}
 
-        itemsContainer.appendChild(card);
+// Render items
+function renderItems(type, containerId, searchId, categoryId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
 
+    let filteredItems = items.filter(item => item.type === type);
+
+    const search = document.getElementById(searchId)?.value
+        .toLowerCase() || "";
+
+    const category = document.getElementById(categoryId)?.value || "all";
+
+    filteredItems = filteredItems.filter(item => {
+        const matchesSearch =
+            item.name.toLowerCase().includes(search) ||
+            item.description.toLowerCase().includes(search) ||
+            item.location.toLowerCase().includes(search);
+
+        const matchesCategory =
+            category === "all" || item.category === category;
+
+        return matchesSearch && matchesCategory;
     });
 
-    updateStatistics();
+    container.innerHTML = filteredItems.length
+        ? filteredItems.map(createItemCard).join("")
+        : "<p>No items found.</p>";
 }
 
-// Update dashboard statistics
-function updateStatistics() {
+// Dashboard
+function renderDashboard() {
+    const lost = items.filter(item => item.type === "Lost").length;
+    const found = items.filter(item => item.type === "Found").length;
+    const returned = items.filter(item => item.status === "Returned").length;
 
-    document.getElementById("totalItems").textContent =
-        items.length;
+    document.getElementById("lostCount").textContent = lost;
+    document.getElementById("foundCount").textContent = found;
+    document.getElementById("returnedCount").textContent = returned;
+    document.getElementById("totalCount").textContent = items.length;
 
-    document.getElementById("lostItems").textContent =
-        items.filter(item =>
-            item.type === "Lost" && !item.returned
-        ).length;
+    const recent = document.getElementById("recentItems");
 
-    document.getElementById("foundItems").textContent =
-        items.filter(item =>
-            item.type === "Found" && !item.returned
-        ).length;
+    if (recent) {
+        const latestItems = [...items].reverse().slice(0, 4);
 
-    document.getElementById("returnedItems").textContent =
-        items.filter(item => item.returned).length;
+        recent.innerHTML = latestItems.length
+            ? latestItems.map(createItemCard).join("")
+            : "<p>No reports yet.</p>";
+    }
 }
 
-// Submit a new report
-reportForm.addEventListener("submit", function(event) {
+// My reports
+function renderMyReports() {
+    const container = document.getElementById("myItems");
+    if (!container) return;
 
+    const myItems = items.filter(item => item.owner === currentUser);
+
+    container.innerHTML = myItems.length
+        ? myItems.map(createItemCard).join("")
+        : "<p>You have not submitted any reports yet.</p>";
+}
+
+// Notifications
+function renderNotifications() {
+    const container = document.getElementById("notificationList");
+    if (!container) return;
+
+    container.innerHTML = notifications.length
+        ? [...notifications].reverse().map(note => `
+            <div class="notification-item">
+                <p>${escapeHTML(note.message)}</p>
+                <small>${escapeHTML(note.date)}</small>
+            </div>
+        `).join("")
+        : "<p>No notifications yet.</p>";
+}
+
+function renderAll() {
+    renderDashboard();
+
+    renderItems("Lost", "lostItems", "searchLost", "categoryLost");
+    renderItems("Found", "foundItems", "searchFound", "categoryFound");
+
+    renderMyReports();
+    renderNotifications();
+}
+
+// Notifications helper
+function addNotification(message) {
+    notifications.push({
+        message,
+        date: new Date().toLocaleString()
+    });
+
+    saveData();
+}
+
+// Report form
+document.getElementById("reportForm").addEventListener("submit", function(event) {
     event.preventDefault();
 
+    const imageInput = document.getElementById("itemImage");
+    const file = imageInput.files[0];
+
+    if (file && file.size > 500000) {
+        alert("Please select an image smaller than 500 KB.");
+        return;
+    }
+
     const newItem = {
-
         id: Date.now(),
-
         name: document.getElementById("itemName").value.trim(),
-
         type: document.getElementById("itemType").value,
-
         category: document.getElementById("itemCategory").value,
-
+        description: document.getElementById("itemDescription").value.trim(),
         location: document.getElementById("itemLocation").value.trim(),
-
         date: document.getElementById("itemDate").value,
-
-        image: document.getElementById("itemImage").value.trim(),
-
-        description:
-            document.getElementById("itemDescription").value.trim(),
-
-        returned: false
+        contact: document.getElementById("itemContact").value.trim(),
+        owner: currentUser,
+        status: document.getElementById("itemType").value,
+        image: ""
     };
 
-    // Add new item to the list
-    items.unshift(newItem);
+    if (!newItem.name || !newItem.description ||
+        !newItem.location || !newItem.date || !newItem.contact) {
+        alert("Please fill in all required fields.");
+        return;
+    }
 
-    // Save and refresh
-    saveItems();
-    displayItems();
+    function finishReport(imageData) {
+        newItem.image = imageData || "";
 
-    // Clear form
-    reportForm.reset();
+        items.push(newItem);
+        addNotification("Your report for " + newItem.name + " was submitted.");
 
-    // Show confirmation
-    alert("Your item has been reported successfully!");
+        document.getElementById("reportForm").reset();
 
-    // Move to browse section
-    document.getElementById("items").scrollIntoView({
-        behavior: "smooth"
-    });
+        saveData();
+        closeModals();
+        renderAll();
 
+        alert("Your report has been submitted successfully!");
+        showPage("myreports");
+    }
+
+    if (file) {
+        const reader = new FileReader();
+
+        reader.onload = function() {
+            finishReport(reader.result);
+        };
+
+        reader.onerror = function() {
+            alert("Could not read the image. Please try again.");
+        };
+
+        reader.readAsDataURL(file);
+    } else {
+        finishReport("");
+    }
 });
 
-// Search functionality
-searchInput.addEventListener("input", displayItems);
+// Search and category filters
+document.getElementById("searchLost").addEventListener("input", () => {
+    renderItems("Lost", "lostItems", "searchLost", "categoryLost");
+});
 
-// Filter functionality
-typeFilter.addEventListener("change", displayItems);
+document.getElementById("categoryLost").addEventListener("change", () => {
+    renderItems("Lost", "lostItems", "searchLost", "categoryLost");
+});
 
-categoryFilter.addEventListener("change", displayItems);
+document.getElementById("searchFound").addEventListener("input", () => {
+    renderItems("Found", "foundItems", "searchFound", "categoryFound");
+});
 
-// Handle Edit, Delete and Return buttons
-itemsContainer.addEventListener("click", function(event) {
+document.getElementById("categoryFound").addEventListener("change", () => {
+    renderItems("Found", "foundItems", "searchFound", "categoryFound");
+});
 
-    const button = event.target.closest("button[data-action]");
+// Button actions
+document.addEventListener("click", function(event) {
+    const pageButton = event.target.closest("[data-page]");
 
-    if (!button) return;
+    if (pageButton) {
+        showPage(pageButton.dataset.page);
+        return;
+    }
 
-    const id = Number(button.dataset.id);
+    const formButton = event.target.closest("[data-open-form]");
 
-    const action = button.dataset.action;
+    if (formButton) {
+        openModal("reportModal");
+        return;
+    }
 
+    const actionButton = event.target.closest("[data-action]");
+
+    if (!actionButton) return;
+
+    const action = actionButton.dataset.action;
+    const id = Number(actionButton.dataset.id);
     const item = items.find(item => item.id === id);
+
+    if (action === "close-modal") {
+        closeModals();
+        return;
+    }
+
+    if (action === "clear-notifications") {
+        notifications = [];
+        saveData();
+        renderNotifications();
+        return;
+    }
 
     if (!item) return;
 
-    // Delete item
+    if (action === "details") {
+        document.getElementById("detailsContent").innerHTML = `
+            <h2>${escapeHTML(item.name)}</h2>
+            <p><strong>Type:</strong> ${escapeHTML(item.type)}</p>
+            <p><strong>Category:</strong> ${escapeHTML(item.category)}</p>
+            <p><strong>Description:</strong> ${escapeHTML(item.description)}</p>
+            <p><strong>Location:</strong> ${escapeHTML(item.location)}</p>
+            <p><strong>Date:</strong> ${escapeHTML(item.date)}</p>
+            <p><strong>Status:</strong> ${escapeHTML(item.status)}</p>
+            <p><strong>Contact:</strong> ${escapeHTML(item.contact)}</p>
+        `;
+
+        openModal("detailsModal");
+    }
+
+    if (action === "claim") {
+        if (item.owner === currentUser) {
+            alert("You cannot claim your own report.");
+            return;
+        }
+
+        addNotification("A claim request was made for " + item.name + ".");
+        alert("Claim request noted! Contact the person who reported the item using the displayed contact details.");
+        renderAll();
+    }
+
+    if (action === "found") {
+        const location = prompt("Where did you find this item?");
+
+        if (!location || !location.trim()) return;
+
+        item.status = "Found";
+        item.foundLocation = location.trim();
+
+        addNotification(item.name + " has been marked as found at " + location + ".");
+        saveData();
+        renderAll();
+
+        alert("Thank you for helping! The item status has been updated.");
+    }
+
     if (action === "delete") {
-
-        const confirmDelete = confirm(
-            "Are you sure you want to delete this report?"
-        );
-
-        if (confirmDelete) {
-
-            items = items.filter(item => item.id !== id);
-
-            saveItems();
-            displayItems();
-
-            alert("Report deleted successfully!");
-        }
-    }
-
-    // Mark item as returned
-    if (action === "return") {
-
-        item.returned = true;
-
-        saveItems();
-        displayItems();
-
-        alert("Item marked as returned!");
-    }
-
-    // Edit item
-    if (action === "edit") {
-
-        const newName = prompt("Enter updated item name:", item.name);
-
-        if (newName === null) return;
-
-        if (newName.trim() === "") {
-            alert("Item name cannot be empty!");
+        if (item.owner !== currentUser) {
+            alert("You can only delete your own reports.");
             return;
         }
 
-        const newLocation = prompt(
-            "Enter updated location:",
-            item.location
-        );
-
-        if (newLocation === null) return;
-
-        if (newLocation.trim() === "") {
-            alert("Location cannot be empty!");
-            return;
+        if (confirm("Are you sure you want to delete this report?")) {
+            items = items.filter(entry => entry.id !== id);
+            saveData();
+            renderAll();
+            alert("Report deleted.");
         }
-
-        item.name = newName.trim();
-        item.location = newLocation.trim();
-
-        saveItems();
-        displayItems();
-
-        alert("Report updated successfully!");
     }
-
 });
 
-// Show saved items when website opens
-displayItems();
+// Close modal when clicking outside it
+document.querySelectorAll(".modal").forEach(modal => {
+    modal.addEventListener("click", function(event) {
+        if (event.target === modal) {
+            closeModals();
+        }
+    });
+});
+
+// Initial setup
+saveData();
+renderAll();
+showPage("dashboard");
